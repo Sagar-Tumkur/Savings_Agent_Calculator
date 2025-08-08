@@ -1,0 +1,477 @@
+// ==UserScript==
+// @name         Enhanced Movable Dual Calculators
+// @namespace    http://tampermonkey.net/
+// @version      2.1
+// @description  Two separate calculators with improved UI, drag bar and arithmetic operations
+// @match        https://beta.console.harmony.a2z.com/savings-agent-simulator/
+// @grant        none
+// ==/UserScript==
+
+(function() {
+    'use strict';
+
+    const calculatorHTML = `
+        <div class="dragHandle" style="background: linear-gradient(to right, #2196F3, #00BCD4); height: 12px; cursor: move; border-radius: 8px 8px 0 0;"></div>
+
+        <div id="savingsPercentageHeader" class="calcHeader" style="cursor: pointer; font-weight: bold; font-size: 16px; padding: 12px; background: #1976D2; color: white; border-bottom: 2px solid #155fa0; display: flex; align-items: center; justify-content: space-between;">
+            <div>
+                <span class="arrow">▼</span>
+                <span>Savings Percentage</span>
+            </div>
+        </div>
+
+        <div id="savingsPercentageContent" class="calcContent">
+            <div id="savingsInputs">
+                <div class="input-group">
+                    <input type="text" class="calculator-input priceInput" placeholder="Price 1">
+                    <input type="text" class="calculator-input saveInput" placeholder="Save 1">
+                </div>
+                <div class="input-group">
+                    <input type="text" class="calculator-input priceInput" placeholder="Price 2">
+                    <input type="text" class="calculator-input saveInput" placeholder="Save 2">
+                </div>
+            </div>
+
+            <div style="margin-top: 12px; text-align: center;">
+                <button id="addSavingsField" class="actionBtn" style="width: 45px; height: 45px; font-size: 20px;">+</button>
+                <button id="removeSavingsField" class="actionBtn" style="width: 45px; height: 45px; font-size: 20px;">-</button>
+            </div>
+
+            <div style="margin-top: 12px; display: flex; justify-content: space-between; gap: 10px;">
+                <button id="calcBtn" class="mainBtn">Calculate %</button>
+                <button id="resetSavings" class="mainBtn">Reset</button>
+            </div>
+
+            <div class="result-container">
+                Items: <span id="savingsItemCount" class="count-display">2</span>
+                <div id="result" class="result-display"></div>
+            </div>
+        </div>
+
+        <div id="priceTotalHeader" class="calcHeader">
+            <div>
+                <span class="arrow">▼</span>
+                <span>Price Total</span>
+            </div>
+        </div>
+
+        <div id="priceTotalContent" class="calcContent">
+            <div id="priceInputs">
+                <input type="text" class="calculator-input priceInput" placeholder="Enter price or expression (e.g., 5+3*2)">
+            </div>
+
+            <div style="margin-top: 12px; text-align: center;">
+                <button id="addPriceField" class="actionBtn" style="width: 45px; height: 45px; font-size: 20px;">+</button>
+                <button id="removePriceField" class="actionBtn" style="width: 45px; height: 45px; font-size: 20px;">-</button>
+            </div>
+
+            <div style="margin-top: 12px; display: flex; justify-content: space-between; gap: 10px;">
+                <button id="calculateTotal" class="mainBtn greenBtn">Calculate Total</button>
+                <button id="resetTotal" class="mainBtn greenBtn">Reset</button>
+            </div>
+
+            <div class="result-container">
+                Items: <span id="itemCount" class="count-display">1</span>
+                Total: $<span id="priceTotal" class="result-display">0.00</span>
+            </div>
+        </div>
+    `;
+
+     // Enhanced styles with new features
+    const styles = `
+        .calculator-input {
+            flex: 1;
+            padding: 8px;
+            border: 2px solid #2196F3;
+            border-radius: 6px;
+            transition: all 0.3s ease;
+            font-size: 13px;
+            min-width: 0;
+            width: calc(50% - 5px);
+        }
+
+        .calculator-input:focus {
+            border-color: #1976D2;
+            box-shadow: 0 0 10px rgba(33, 150, 243, 0.3);
+            transform: scale(1.02);
+            outline: none;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 5px;
+            margin-bottom: 8px;
+            width: 100%;
+        }
+
+        .actionBtn {
+            font-size: 16px;
+            margin: 4px;
+            padding: 8px;
+            background: #E3F2FD;
+            border: 2px solid #2196F3;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            color: #2196F3;
+        }
+
+        .actionBtn:hover {
+            background: #2196F3;
+            color: white;
+            transform: scale(1.05);
+        }
+
+        .mainBtn {
+            width: 48%;
+            font-size: 14px;
+            padding: 10px;
+            background: #2196F3;
+            border: none;
+            border-radius: 8px;
+            color: white;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        .mainBtn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(33, 150, 243, 0.3);
+        }
+
+        .greenBtn {
+            background: #009688;
+        }
+
+        .greenBtn:hover {
+            box-shadow: 0 4px 8px rgba(0, 150, 136, 0.3);
+        }
+
+        .calcHeader {
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 16px;
+            padding: 12px;
+            background: #009688;
+            color: white;
+            border-bottom: 2px solid #00796B;
+            margin-top: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            user-select: none;
+        }
+
+        .calcContent {
+            display: none;
+            padding: 12px;
+            background: #f8f9fa;
+            width: auto;
+            opacity: 0;
+            transition: opacity 0.2s ease-out;
+        }
+
+        .calcContent.visible {
+            display: block;
+            opacity: 1;
+        }
+
+        .highlight {
+            animation: highlight 0.5s ease-in-out;
+        }
+
+        @keyframes highlight {
+            0% { background-color: #e3f2fd; }
+            50% { background-color: #bbdefb; }
+            100% { background-color: #e3f2fd; }
+        }
+
+        .popup {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #4CAF50;
+            color: white;
+            padding: 15px 25px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            animation: slideIn 0.3s ease-out;
+            z-index: 10001;
+        }
+
+        @keyframes slideIn {
+            from { transform: translateY(100px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .result-container {
+            font-size: 14px;
+            margin-top: 12px;
+            padding: 10px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .count-display {
+            font-weight: bold;
+            color: #2196F3;
+        }
+
+        .result-display {
+            margin-top: 8px;
+            font-weight: bold;
+            color: #00BCD4;
+            font-size: 18px;
+        }
+
+        .arrow {
+            margin-right: 8px;
+            font-size: 18px;
+            display: inline-block;
+            transition: transform 0.2s ease-out;
+        }
+
+        .arrow.rotated {
+            transform: rotate(180deg);
+        }
+    `;
+
+    // Add styles to document
+    const styleSheet = document.createElement("style");
+    styleSheet.innerText = styles;
+    document.head.appendChild(styleSheet);
+
+    // Create calculator container
+    const div = document.createElement('div');
+    div.style.cssText = `
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background: white;
+        border: none;
+        border-radius: 8px;
+        z-index: 10000;
+        width: 320px;
+        font-family: 'Segoe UI', Arial, sans-serif;
+        box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+    `;
+
+    div.innerHTML = calculatorHTML;
+    document.body.appendChild(div);
+
+    // Function to evaluate arithmetic expressions
+    function evaluateExpression(expr) {
+        try {
+            expr = expr.replace(/[^0-9+\-*/.()\s]/g, '');
+            return Function('"use strict";return (' + expr + ')')();
+        } catch (e) {
+            return NaN;
+        }
+    }
+
+    // Function to show popup message
+    function showPopup(message) {
+        const popup = document.createElement('div');
+        popup.className = 'popup';
+        popup.textContent = message;
+        document.body.appendChild(popup);
+        setTimeout(() => popup.remove(), 3000);
+    }
+
+    // Optimized toggle functionality
+    function toggleCalculator(header, content) {
+        const arrow = header.querySelector('.arrow');
+        const isOpen = content.classList.contains('visible');
+
+        if (isOpen) {
+            content.classList.remove('visible');
+            arrow.classList.remove('rotated');
+            setTimeout(() => {
+                content.style.display = 'none';
+            }, 200);
+        } else {
+            content.style.display = 'block';
+            // Force a reflow
+            content.offsetHeight;
+            content.classList.add('visible');
+            arrow.classList.add('rotated');
+        }
+    }
+
+    // Drag functionality
+    let isDragging = false;
+    let currentX;
+    let currentY;
+    let initialX;
+    let initialY;
+
+    document.querySelector('.dragHandle').addEventListener('mousedown', startDragging);
+    document.addEventListener('mousemove', drag);
+    document.addEventListener('mouseup', stopDragging);
+
+    function startDragging(e) {
+        isDragging = true;
+        initialX = e.clientX - div.offsetLeft;
+        initialY = e.clientY - div.offsetTop;
+    }
+
+    function drag(e) {
+        if (isDragging) {
+            e.preventDefault();
+            currentX = e.clientX - initialX;
+            currentY = e.clientY - initialY;
+            currentX = Math.min(Math.max(0, currentX), window.innerWidth - div.offsetWidth);
+            currentY = Math.min(Math.max(0, currentY), window.innerHeight - div.offsetHeight);
+            div.style.left = currentX + 'px';
+            div.style.top = currentY + 'px';
+            div.style.right = 'auto';
+        }
+    }
+
+    function stopDragging() {
+        isDragging = false;
+    }
+
+    // Event Listeners
+    document.getElementById('savingsPercentageHeader').addEventListener('click', function(e) {
+        e.preventDefault();
+        toggleCalculator(this, document.getElementById('savingsPercentageContent'));
+    }, false);
+
+    document.getElementById('priceTotalHeader').addEventListener('click', function(e) {
+        e.preventDefault();
+        toggleCalculator(this, document.getElementById('priceTotalContent'));
+    }, false);
+
+    // Add savings row
+    document.getElementById('addSavingsField').onclick = function() {
+        const savingsInputs = document.getElementById('savingsInputs');
+        const rowCount = savingsInputs.children.length + 1;
+        const newRow = document.createElement('div');
+        newRow.className = 'input-group';
+        newRow.innerHTML = `
+            <input type="text" class="calculator-input priceInput" placeholder="Price ${rowCount}">
+            <input type="text" class="calculator-input saveInput" placeholder="Save ${rowCount}">
+        `;
+        savingsInputs.appendChild(newRow);
+        updateSavingsItemCount();
+    };
+
+    // Remove savings row
+    document.getElementById('removeSavingsField').onclick = function() {
+        const savingsInputs = document.getElementById('savingsInputs');
+        if (savingsInputs.children.length > 2) {
+            savingsInputs.removeChild(savingsInputs.lastChild);
+            updateSavingsItemCount();
+        }
+    };
+
+    // Calculate percentage
+    document.getElementById('calcBtn').onclick = function() {
+        const rows = document.getElementsByClassName('input-group');
+        let totalPrice = 0;
+        let totalSavings = 0;
+
+        for (let row of rows) {
+            const priceInput = row.querySelector('.priceInput');
+            const saveInput = row.querySelector('.saveInput');
+
+            const priceValue = evaluateExpression(priceInput.value);
+            const saveValue = evaluateExpression(saveInput.value);
+
+            totalPrice += !isNaN(priceValue) ? priceValue : 0;
+            totalSavings += !isNaN(saveValue) ? saveValue : 0;
+
+            priceInput.classList.add('highlight');
+            saveInput.classList.add('highlight');
+            setTimeout(() => {
+                priceInput.classList.remove('highlight');
+                saveInput.classList.remove('highlight');
+            }, 500);
+        }
+
+        if(totalPrice > 0) {
+            const percentage = (totalSavings / totalPrice) * 100;
+            document.getElementById('result').textContent = `Savings: ${percentage.toFixed(2)}%`;
+            showPopup(`Calculated Savings: ${percentage.toFixed(2)}%`);
+        }
+    };
+
+    // Reset functions
+    document.getElementById('resetSavings').onclick = function() {
+        const savingsInputs = document.getElementById('savingsInputs');
+        while (savingsInputs.children.length > 2) {
+            savingsInputs.removeChild(savingsInputs.lastChild);
+        }
+        const inputs = savingsInputs.getElementsByTagName('input');
+        for (let input of inputs) {
+            input.value = '';
+        }
+        document.getElementById('result').textContent = '';
+        updateSavingsItemCount();
+        showPopup('Calculator Reset');
+    };
+
+    // Price Total Calculator functions
+    document.getElementById('addPriceField').onclick = function() {
+        const priceInputs = document.getElementById('priceInputs');
+        const newInput = document.createElement('input');
+        newInput.type = 'text';
+        newInput.className = 'calculator-input priceInput';
+        newInput.placeholder = 'Enter price or expression';
+        priceInputs.appendChild(newInput);
+        updateItemCount();
+    };
+
+    document.getElementById('removePriceField').onclick = function() {
+        const priceInputs = document.getElementById('priceInputs');
+        if (priceInputs.children.length > 1) {
+            priceInputs.removeChild(priceInputs.lastChild);
+            updateItemCount();
+        }
+    };
+
+    document.getElementById('calculateTotal').onclick = function() {
+        const inputs = document.querySelectorAll('#priceInputs .priceInput');
+        let total = 0;
+
+        inputs.forEach(input => {
+            const value = input.value.trim();
+            if (value) {
+                const result = evaluateExpression(value);
+                if (!isNaN(result)) {
+                    total += result;
+                    input.classList.add('highlight');
+                    setTimeout(() => input.classList.remove('highlight'), 500);
+                }
+            }
+        });
+
+        document.getElementById('priceTotal').textContent = total.toFixed(2);
+        showPopup(`Total calculated: $${total.toFixed(2)}`);
+    };
+
+    document.getElementById('resetTotal').onclick = function() {
+        const priceInputs = document.getElementById('priceInputs');
+        while (priceInputs.children.length > 1) {
+            priceInputs.removeChild(priceInputs.lastChild);
+        }
+        priceInputs.children[0].value = '';
+        document.getElementById('priceTotal').textContent = '0.00';
+        updateItemCount();
+        showPopup('Total Reset');
+    };
+
+    function updateSavingsItemCount() {
+        const count = document.getElementsByClassName('input-group').length;
+        document.getElementById('savingsItemCount').textContent = count;
+    }
+
+    function updateItemCount() {
+        const count = document.querySelectorAll('#priceInputs .priceInput').length;
+        document.getElementById('itemCount').textContent = count;
+    }
+})();
